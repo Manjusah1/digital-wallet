@@ -9,6 +9,76 @@ two requests hitting the same account at the same moment can never corrupt its b
 
 ![Digital Wallet demo page](docs/screenshot.png)
 
+Sending money from the **Transfer** tab:
+
+![Transfer tab in the demo page](docs/transfer.png)
+
+## Architecture
+
+**A classic layered Spring Boot app: each layer only talks to the one below it.**
+
+```mermaid
+flowchart TD
+    subgraph Clients
+        UI["Demo page<br/>index.html + app.js"]
+        SW["Swagger UI"]
+        CL["curl / Postman"]
+    end
+
+    subgraph App["Spring Boot app (port 8080)"]
+        direction TB
+        C["Controllers<br/>AccountController, TransferController<br/>@Valid request DTOs"]
+        EH["GlobalExceptionHandler<br/>exceptions to problem-detail JSON"]
+        S["WalletService<br/>@Transactional, row locks, business rules"]
+        R["Repositories (Spring Data JPA)<br/>AccountRepository, WalletTransactionRepository"]
+    end
+
+    DB[("Database<br/>H2 in-memory (default)<br/>or MySQL 8 (profile mysql)")]
+
+    UI -->|JSON over HTTP| C
+    SW -->|JSON over HTTP| C
+    CL -->|JSON over HTTP| C
+    C --> S
+    S --> R
+    R -->|Hibernate SQL| DB
+    C -. errors .-> EH
+    S -. throws .-> EH
+```
+
+| Layer | Job | Knows nothing about |
+|---|---|---|
+| Controller | HTTP: URLs, status codes, validating input | SQL, locking |
+| Service | Business rules: balance checks, transactions, locks | HTTP |
+| Repository | Reading and writing rows | Business rules |
+| Exception handler | One place that turns errors into JSON | Where the error came from |
+
+**Data model:** one account has many statement rows.
+
+```mermaid
+erDiagram
+    ACCOUNTS ||--o{ WALLET_TRANSACTIONS : "has"
+    ACCOUNTS {
+        bigint id PK
+        varchar account_number UK "WAL + 9 digits"
+        varchar holder_name
+        varchar email UK
+        decimal balance "15,2"
+        bigint version "optimistic lock"
+        timestamp created_at
+    }
+    WALLET_TRANSACTIONS {
+        bigint id PK
+        bigint account_id FK
+        varchar type "DEPOSIT, WITHDRAWAL, TRANSFER_IN, TRANSFER_OUT"
+        decimal amount
+        decimal balance_after
+        varchar counterparty "other account in a transfer"
+        varchar reference "same for both sides of a transfer"
+        varchar description
+        timestamp created_at
+    }
+```
+
 ## Tech stack
 
 | Area | Used |
@@ -110,6 +180,37 @@ unique (case-insensitive).
 ## How a transfer stays correct
 
 **In short: one database transaction plus row locks taken in a fixed order.**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Client
+    participant C as TransferController
+    participant S as WalletService
+    participant A as AccountRepository
+    participant T as WalletTransactionRepository
+    participant DB as Database
+
+    U->>C: POST /api/transfers {from, to, amount}
+    C->>C: @Valid checks the request body
+    C->>S: transfer(request)
+    Note over S,DB: @Transactional: BEGIN
+    S->>A: lock smaller account number first
+    A->>DB: SELECT ... FOR UPDATE
+    S->>A: lock the other account
+    A->>DB: SELECT ... FOR UPDATE
+    alt balance too low
+        S-->>C: InsufficientBalanceException
+        Note over S,DB: ROLLBACK: nothing changes
+        C-->>U: 422 problem-detail JSON
+    else enough balance
+        S->>S: debit sender, credit receiver
+        S->>T: save TRANSFER_OUT and TRANSFER_IN rows
+        Note over S,DB: COMMIT: balances and rows saved together
+        S-->>C: TransferResponse
+        C-->>U: 201 Created
+    end
+```
 
 | Step | What happens | Why |
 |---|---|---|
