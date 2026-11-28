@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -66,8 +67,8 @@ public class WalletService {
             throw new DuplicateEmailException(email);
         }
 
-        BigDecimal initial = request.initialDeposit();
-        if (initial != null && initial.signum() > 0) {
+        if (request.initialDeposit() != null && request.initialDeposit().signum() > 0) {
+            BigDecimal initial = money(request.initialDeposit());
             account.credit(initial);
             record(account, TransactionType.DEPOSIT, initial, null, newReference(), "Opening deposit");
         }
@@ -87,8 +88,8 @@ public class WalletService {
     // ---------------------------------------------------------------- money movement
 
     @Transactional
-    public AccountResponse deposit(String accountNumber, BigDecimal amount, String description) {
-        requirePositive(amount);
+    public AccountResponse deposit(String accountNumber, BigDecimal requested, String description) {
+        BigDecimal amount = money(requested);
         Account account = lock(accountNumber);
         account.credit(amount);
         record(account, TransactionType.DEPOSIT, amount, null, newReference(), orDefault(description, "Deposit"));
@@ -96,8 +97,8 @@ public class WalletService {
     }
 
     @Transactional
-    public AccountResponse withdraw(String accountNumber, BigDecimal amount, String description) {
-        requirePositive(amount);
+    public AccountResponse withdraw(String accountNumber, BigDecimal requested, String description) {
+        BigDecimal amount = money(requested);
         Account account = lock(accountNumber);
         if (!account.hasAtLeast(amount)) {
             throw new InsufficientBalanceException(accountNumber, account.getBalance(), amount);
@@ -118,8 +119,7 @@ public class WalletService {
     public TransferResponse transfer(TransferRequest request) {
         String fromNo = request.fromAccount().trim();
         String toNo = request.toAccount().trim();
-        BigDecimal amount = request.amount();
-        requirePositive(amount);
+        BigDecimal amount = money(request.amount());
         if (fromNo.equalsIgnoreCase(toNo)) {
             throw new InvalidTransferException("Cannot transfer to the same account");
         }
@@ -176,9 +176,15 @@ public class WalletService {
         transactions.save(new WalletTransaction(account, type, amount, counterparty, reference, description));
     }
 
-    private static void requirePositive(BigDecimal amount) {
+    /** Rejects zero or negative amounts and fixes the scale to 2 decimals (validation already allows at most 2). */
+    private static BigDecimal money(BigDecimal amount) {
         if (amount == null || amount.signum() <= 0) {
             throw new IllegalArgumentException("Amount must be greater than zero");
+        }
+        try {
+            return amount.setScale(2, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException ex) {
+            throw new IllegalArgumentException("Amount can have at most 2 decimal places");
         }
     }
 
