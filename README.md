@@ -87,7 +87,7 @@ erDiagram
 | Framework | Spring Boot 4, Spring Web MVC, Spring Data JPA (Hibernate), Bean Validation |
 | Database | H2 (in-memory, default) or MySQL 8 (profile `mysql`, via Docker Compose) |
 | API docs | springdoc-openapi (Swagger UI) |
-| Tests | JUnit 5, AssertJ, MockMvc |
+| Tests | JUnit 6 (Jupiter), AssertJ, MockMvc |
 | Frontend | Plain HTML, CSS and JavaScript (`fetch`), served by the same app |
 | Build | Maven (wrapper included, no install needed) |
 
