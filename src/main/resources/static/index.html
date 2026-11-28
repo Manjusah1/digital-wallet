@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Digital Wallet</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Digital Wallet</h1>
+  <nav>
+    <a href="/swagger-ui.html" target="_blank">API docs (Swagger)</a>
+    <a href="/h2-console" target="_blank">H2 console</a>
+  </nav>
+</header>
+
+<main>
+  <section class="panel" id="accounts-panel">
+    <h2>Accounts</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Account</th><th>Holder</th><th class="num">Balance</th></tr></thead>
+      <tbody id="account-rows"></tbody>
+    </table>
+    </div>
+
+    <h3>Open a new account</h3>
+    <form id="create-form">
+      <input name="holderName" placeholder="Full name" required>
+      <input name="email" type="email" placeholder="Email" required>
+      <input name="initialDeposit" type="number" step="0.01" min="0" placeholder="Opening deposit (optional)">
+      <button type="submit">Create account</button>
+    </form>
+  </section>
+
+  <section class="panel" id="detail-panel">
+    <p id="empty-hint">Select an account on the left.</p>
+
+    <div id="detail" hidden>
+      <div class="balance-card">
+        <div>
+          <div id="detail-name" class="name"></div>
+          <div id="detail-number" class="muted"></div>
+        </div>
+        <div id="detail-balance" class="balance"></div>
+      </div>
+
+      <div class="tabs">
+        <button data-tab="deposit" class="active">Deposit</button>
+        <button data-tab="withdraw">Withdraw</button>
+        <button data-tab="transfer">Transfer</button>
+      </div>
+
+      <form id="money-form">
+        <select name="toAccount" id="to-account" hidden></select>
+        <input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount" required>
+        <input name="description" placeholder="Note (optional)" maxlength="140">
+        <button type="submit" id="money-submit">Deposit</button>
+      </form>
+
+      <h3>Statement</h3>
+      <div class="table-wrap">
+      <table id="history-table">
+        <thead><tr><th>Date</th><th>Type</th><th>Details</th><th class="num">Amount</th><th class="num">Balance</th></tr></thead>
+        <tbody id="history-rows"></tbody>
+      </table>
+      </div>
+      <div class="pager">
+        <button id="prev-page">&larr; Newer</button>
+        <span id="page-info" class="muted"></span>
+        <button id="next-page">Older &rarr;</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
